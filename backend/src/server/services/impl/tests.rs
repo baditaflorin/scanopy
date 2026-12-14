@@ -663,6 +663,40 @@ fn test_service_definition_logo_urls_valid() {
     }
 }
 
+// Local fixture validates response handling without external network access; the
+// real URL availability test below remains a separate integration check.
+fn validate_logo_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+) -> Result<(), String> {
+    if !status.is_success() {
+        return Err(format!("returned status {}", status));
+    }
+    if let Some(content_type) = headers.get(reqwest::header::CONTENT_TYPE) {
+        let content_type_str = content_type.to_str().unwrap_or("");
+        if !content_type_str.starts_with("image/") && !content_type_str.starts_with("text/plain") {
+            return Err(format!("non-image Content-Type: {}", content_type_str));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn logo_response_validation_local_fixture() {
+    use reqwest::{
+        StatusCode,
+        header::{CONTENT_TYPE, HeaderMap, HeaderValue},
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("image/svg+xml"));
+    assert!(validate_logo_response(StatusCode::OK, &headers).is_ok());
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain"));
+    assert!(validate_logo_response(StatusCode::OK, &headers).is_ok());
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    assert!(validate_logo_response(StatusCode::OK, &headers).is_err());
+    assert!(validate_logo_response(StatusCode::NOT_FOUND, &headers).is_err());
+}
+
 #[tokio::test]
 async fn test_service_definition_logo_urls_resolve() {
     use backon::{ExponentialBuilder, Retryable};
@@ -699,22 +733,7 @@ async fn test_service_definition_logo_urls_resolve() {
                             .await
                             .map_err(|e| format!("request failed: {}", e))?;
 
-                        if response.status().is_success() {
-                            if let Some(content_type) = response.headers().get("content-type") {
-                                let content_type_str = content_type.to_str().unwrap_or("");
-                                if !content_type_str.starts_with("image/")
-                                    && !content_type_str.starts_with("text/plain")
-                                {
-                                    return Err(format!(
-                                        "non-image Content-Type: {}",
-                                        content_type_str
-                                    ));
-                                }
-                            }
-                            Ok(())
-                        } else {
-                            Err(format!("returned status {}", response.status()))
-                        }
+                        validate_logo_response(response.status(), response.headers())
                     }
                 };
 

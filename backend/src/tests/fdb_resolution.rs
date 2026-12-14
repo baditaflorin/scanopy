@@ -39,7 +39,7 @@ struct Lab {
     interface_neighbor_service: std::sync::Arc<InterfaceNeighborService>,
     storage: StorageFactory,
     network_id: Uuid,
-    _container: testcontainers::ContainerAsync<testcontainers::GenericImage>,
+    _container: crate::tests::TestDatabase,
 }
 
 impl Lab {

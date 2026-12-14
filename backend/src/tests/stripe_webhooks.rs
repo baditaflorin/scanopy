@@ -12,7 +12,6 @@ use chrono::Utc;
 use email_address::EmailAddress;
 use governor::Quota;
 use std::num::NonZeroU32;
-use testcontainers::{ContainerAsync, GenericImage};
 use tokio::sync::broadcast::Receiver;
 use uuid::Uuid;
 
@@ -78,7 +77,7 @@ pub(super) async fn billing_with(state: &AppState, router: Router) -> BillingSer
 /// subscription for `org_id` and lists no others.
 async fn billing_against_fake_stripe(
     org_id: Uuid,
-) -> (Arc<AppState>, BillingService, ContainerAsync<GenericImage>) {
+) -> (Arc<AppState>, BillingService, crate::tests::TestDatabase) {
     let (state, container) = test_state_with_email_dir(None).await;
     let subscription = subscription_for(org_id);
     let router = Router::new()

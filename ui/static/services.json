@@ -2546,7 +2546,7 @@
     "discovery_pattern": "Any of: (Endpoint response body from <ip>:80/ contains \"<title>Termix</title>\", Endpoint response body from <ip>:443/ contains \"<title>Termix</title>\")",
     "icon": "terminal",
     "logo_needs_white_background": false,
-    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/termix.svg",
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/termix.png",
     "name": "Termix"
   },
   {

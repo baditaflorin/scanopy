@@ -40,7 +40,7 @@ struct Lab {
     storage: crate::server::shared::storage::factory::StorageFactory,
     network_id: Uuid,
     subnet_id: Uuid,
-    _container: testcontainers::ContainerAsync<testcontainers::GenericImage>,
+    _container: crate::tests::TestDatabase,
 }
 
 impl Lab {

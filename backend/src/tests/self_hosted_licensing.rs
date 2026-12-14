@@ -14,7 +14,6 @@ use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Duration, Utc};
 use email_address::EmailAddress;
-use testcontainers::{ContainerAsync, GenericImage};
 use uuid::Uuid;
 
 use super::{organization, setup_test_db, user};
@@ -43,7 +42,7 @@ use crate::server::shared::types::api::ApiJson;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 /// App state on a fresh database, billing enforced, signing with the test key.
-async fn test_state() -> (Arc<AppState>, ContainerAsync<GenericImage>) {
+async fn test_state() -> (Arc<AppState>, crate::tests::TestDatabase) {
     test_state_with_email_dir(None).await
 }
 
@@ -51,7 +50,7 @@ async fn test_state() -> (Arc<AppState>, ContainerAsync<GenericImage>) {
 /// given, so a test can read what a subscriber actually rendered.
 pub(super) async fn test_state_with_email_dir(
     email_log_dir: Option<PathBuf>,
-) -> (Arc<AppState>, ContainerAsync<GenericImage>) {
+) -> (Arc<AppState>, crate::tests::TestDatabase) {
     let (pool, database_url, container) = setup_test_db().await;
     pool.close().await;
     let config = ServerConfig {

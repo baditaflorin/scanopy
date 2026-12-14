@@ -1,0 +1,28 @@
+# Draft: integration fixture and URL check must pass before this is activated.
+services:
+  scanopy-ci-postgres:
+    image: postgres@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+
+steps:
+  rust-validation:
+    image: rust@sha256:e227f20ec42af3ea9a3c9c1dd1b2012aa15f12279b5e9d5fb890ca1c2bb5726c
+    environment:
+      SCANOPY_TEST_PG_ADMIN_URL: postgresql://postgres@scanopy-ci-postgres:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+    commands:
+      - apt-get update -qq && apt-get install -y --no-install-recommends postgresql-client
+      - cd backend
+      - curl -fsSL https://raw.githubusercontent.com/dwyl/english-words/20f5cc9b3f0ccc8ce45d814c532b7c2031bba31c/words_dictionary.json -o src/tests/words.json
+      - echo '745898d35f1087d20c0b8378ff67acc8dfa0796c103bfae8b0345ce1546cb5be  src/tests/words.json' | sha256sum -c -
+      - cargo fmt --all -- --check
+      - cargo clippy --locked --lib -- -D warnings
+      # URL availability runs explicitly in the next step, not in this offline suite.
+      - cargo test --locked --lib -- --test-threads=2 --skip test_service_definition_logo_urls_resolve
+      - cargo build --locked --release --bin server
+  logo-availability:
+    image: rust@sha256:e227f20ec42af3ea9a3c9c1dd1b2012aa15f12279b5e9d5fb890ca1c2bb5726c
+    commands:
+      - cd backend
+      - cargo test --locked --lib test_service_definition_logo_urls_resolve
