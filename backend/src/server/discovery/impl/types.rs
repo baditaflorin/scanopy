@@ -304,6 +304,11 @@ impl RunType {
         }
     }
 
+    /// Initial runs respect a disabled schedule, but retain one-shot ad hoc behavior.
+    pub fn should_start_initial(&self) -> bool {
+        self.never_ran() && !matches!(self, RunType::Scheduled { enabled: false, .. })
+    }
+
     /// Whether this discovery has never started a session.
     pub fn never_ran(&self) -> bool {
         match self {
@@ -358,5 +363,54 @@ impl TypeMetadataProvider for DiscoveryType {
             // new, not legacy, and a hardcoded `!= Unified` check said otherwise.
             "is_legacy": self.is_legacy(),
         })
+    }
+}
+
+#[cfg(test)]
+mod initial_discovery_policy_tests {
+    use super::*;
+
+    #[test]
+    fn disabled_never_run_schedule_is_not_started() {
+        let scheduled = RunType::Scheduled {
+            cron_schedule: "0 0 0 * * 0".into(),
+            last_run: None,
+            enabled: false,
+            timezone: None,
+        };
+        assert!(!scheduled.should_start_initial());
+    }
+
+    #[test]
+    fn enabled_never_run_schedule_is_started() {
+        let scheduled = RunType::Scheduled {
+            cron_schedule: "0 0 0 * * 0".into(),
+            last_run: None,
+            enabled: true,
+            timezone: None,
+        };
+        assert!(scheduled.should_start_initial());
+    }
+
+    #[test]
+    fn adhoc_runs_once() {
+        assert!(RunType::AdHoc { last_run: None }.should_start_initial());
+        assert!(
+            !RunType::AdHoc {
+                last_run: Some(chrono::Utc::now())
+            }
+            .should_start_initial()
+        );
+    }
+
+    #[test]
+    fn prior_scheduled_run_is_not_restarted() {
+        let scheduled = RunType::Scheduled {
+            cron_schedule: "0 0 0 * * 0".into(),
+            last_run: Some(chrono::Utc::now()),
+            enabled: true,
+            timezone: None,
+        };
+        assert!(!scheduled.should_start_initial());
     }
 }
