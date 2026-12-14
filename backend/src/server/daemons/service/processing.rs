@@ -1152,7 +1152,7 @@ impl DaemonService {
         };
 
         for discovery in discoveries {
-            if !discovery.base.run_type.never_ran() {
+            if !discovery.base.run_type.should_start_initial() {
                 continue;
             }
             if let Err(e) = self
