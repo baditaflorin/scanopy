@@ -61,7 +61,76 @@ pub mod subnet_placement;
 pub const DAEMON_CONFIG_FIXTURE: &str = "src/tests/daemon_config.json";
 pub const SERVER_DB_FIXTURE: &str = "src/tests/scanopy.sql";
 
-pub async fn setup_test_db() -> (PgPool, String, ContainerAsync<GenericImage>) {
+// The optional CI database is an isolated, disposable PostgreSQL instance.
+// Each test receives a distinct database; CI must destroy the instance afterward.
+pub enum TestDatabase {
+    Container(ContainerAsync<GenericImage>),
+    Sidecar { name: String },
+}
+
+impl Drop for TestDatabase {
+    fn drop(&mut self) {
+        if let Self::Sidecar { name } = self {
+            // Some components retain cloned pools after the test completes.
+            let query = format!("DROP DATABASE \"{}\" WITH (FORCE)", name);
+            let status = std::process::Command::new("psql")
+                .args([
+                    "-h",
+                    "scanopy-ci-postgres",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "postgres",
+                    "-d",
+                    "postgres",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "-c",
+                    &query,
+                ])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if !matches!(status, Ok(s) if s.success()) {
+                if std::thread::panicking() {
+                    eprintln!("failed to remove disposable sidecar test database");
+                } else {
+                    panic!("failed to remove disposable sidecar test database");
+                }
+            }
+        }
+    }
+}
+
+pub async fn setup_test_db() -> (PgPool, String, TestDatabase) {
+    if let Ok(admin_url) = std::env::var("SCANOPY_TEST_PG_ADMIN_URL") {
+        let mut url = reqwest::Url::parse(&admin_url).expect("invalid CI PostgreSQL URL");
+        assert!(
+            matches!(url.scheme(), "postgres" | "postgresql")
+                && url.host_str() == Some("scanopy-ci-postgres")
+                && url.port() == Some(5432)
+                && url.username() == "postgres"
+                && url.password().is_none()
+                && url.path() == "/postgres",
+            "CI PostgreSQL URL must target the disposable scanopy-ci-postgres sidecar"
+        );
+        let admin = PgPool::connect(&admin_url)
+            .await
+            .expect("connect CI PostgreSQL");
+        let name = format!("scanopy_test_{}", Uuid::new_v4().simple());
+        sqlx::query(&format!("CREATE DATABASE \"{}\"", name))
+            .execute(&admin)
+            .await
+            .expect("create isolated test database");
+        admin.close().await;
+        url.set_path(&name);
+        let database_url = url.to_string();
+        let pool = PgPool::connect(&database_url)
+            .await
+            .expect("connect isolated test database");
+        return (pool, database_url, TestDatabase::Sidecar { name });
+    }
+
     let postgres_image = GenericImage::new("postgres", "17-alpine")
         .with_wait_for(WaitFor::message_on_stderr(
             "database system is ready to accept connections",
@@ -108,10 +177,10 @@ pub async fn setup_test_db() -> (PgPool, String, ContainerAsync<GenericImage>) {
     );
 
     let pool = PgPool::connect(&database_url).await.unwrap();
-    (pool, database_url, container)
+    (pool, database_url, TestDatabase::Container(container))
 }
 
-pub async fn test_storage() -> (StorageFactory, ContainerAsync<GenericImage>) {
+pub async fn test_storage() -> (StorageFactory, TestDatabase) {
     let (pool, database_url, _container) = setup_test_db().await;
     pool.close().await;
     let factory = StorageFactory::new(&database_url, false).await.unwrap();
@@ -239,7 +308,7 @@ pub fn daemon(network_id: &Uuid, host_id: &Uuid) -> Daemon {
     })
 }
 
-pub async fn test_services() -> (StorageFactory, ServiceFactory, ContainerAsync<GenericImage>) {
+pub async fn test_services() -> (StorageFactory, ServiceFactory, TestDatabase) {
     let (storage, _container) = test_storage().await;
     let services = ServiceFactory::new(&storage, ServerConfig::default())
         .await

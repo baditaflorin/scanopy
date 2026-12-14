@@ -26,7 +26,7 @@ impl ServiceDefinition for Termix {
     }
 
     fn logo_url(&self) -> &'static str {
-        "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/termix.svg"
+        "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/termix.png"
     }
 }
 

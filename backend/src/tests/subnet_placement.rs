@@ -33,11 +33,7 @@ use super::{network, organization, test_services};
 /// else the test wants it to hold.
 async fn network_holding(
     cidrs: &[&str],
-) -> (
-    ServiceFactory,
-    uuid::Uuid,
-    testcontainers::ContainerAsync<testcontainers::GenericImage>,
-) {
+) -> (ServiceFactory, uuid::Uuid, crate::tests::TestDatabase) {
     let (storage, services, container) = test_services().await;
 
     let org = organization();
